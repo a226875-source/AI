@@ -1,0 +1,598 @@
+
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>讓AI解決我的生活大小事_黃秋香LINE貼圖裁切器</title>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+
+<style>
+* {
+    box-sizing: border-box;
+}
+body {
+    margin: 0;
+    font-family: "Microsoft JhengHei", sans-serif;
+    background: #f3f7f5;
+    color: #263b32;
+}
+header {
+    background: #176b50;
+    color: white;
+    padding: 24px 15px;
+    text-align: center;
+    font-size: 26px;
+    font-weight: bold;
+}
+.container {
+    display: grid;
+    grid-template-columns: 300px minmax(0, 1fr);
+    gap: 20px;
+    padding: 20px;
+    max-width: 1500px;
+    margin: auto;
+}
+.panel {
+    background: white;
+    padding: 22px;
+    border-radius: 16px;
+    box-shadow: 0 3px 12px #00000012;
+}
+h2 {
+    color: #176b50;
+    font-size: 22px;
+}
+button, select, .upload {
+    width: 100%;
+    padding: 14px;
+    margin: 8px 0;
+    border: 0;
+    border-radius: 9px;
+    font-size: 18px;
+    font-family: inherit;
+}
+button, .upload {
+    background: #198754;
+    color: white;
+    cursor: pointer;
+    text-align: center;
+    display: block;
+}
+button:hover, .upload:hover {
+    background: #126b42;
+}
+button:disabled {
+    background: #aaaaaa;
+    cursor: not-allowed;
+}
+select {
+    background: #eef5f0;
+    border: 1px solid #b8cec0;
+}
+#fileInput {
+    display: none;
+}
+#original {
+    display: none;
+    max-width: 100%;
+    max-height: 500px;
+    margin: 15px auto;
+    object-fit: contain;
+}
+#results {
+    display: grid;
+    gap: 12px;
+}
+.sticker {
+    min-width: 0;
+    text-align: center;
+    border: 1px solid #dddddd;
+    border-radius: 10px;
+    overflow: hidden;
+    padding: 8px;
+}
+.sticker canvas {
+    width: 100%;
+    height: auto;
+    display: block;
+    background-color: white;
+    background-image:
+        conic-gradient(
+            #dddddd 25%,
+            white 0 50%,
+            #dddddd 0 75%,
+            white 0
+        );
+    background-size: 20px 20px;
+}
+.sticker button {
+    font-size: 14px;
+    padding: 9px;
+}
+.note {
+    font-size: 15px;
+    line-height: 1.8;
+    color: #666666;
+}
+#status {
+    color: #176b50;
+    line-height: 1.8;
+    overflow-wrap: anywhere;
+}
+input[type="range"] {
+    width: 100%;
+}
+footer {
+    text-align: center;
+    color: #777777;
+    padding: 20px;
+}
+@media (max-width: 760px) {
+    .container {
+        grid-template-columns: 1fr;
+        padding: 12px;
+    }
+    header {
+        font-size: 21px;
+    }
+    .panel {
+        padding: 15px;
+    }
+}
+</style>
+</head>
+
+<body>
+
+<header>
+讓AI解決我的生活大小事_黃秋香LINE貼圖裁切器
+</header>
+
+<div class="container">
+
+    <aside class="panel">
+
+        <h2>圖片裁切設定</h2>
+
+        <label class="upload" for="fileInput">
+            📂 上傳圖片
+        </label>
+
+        <input type="file" id="fileInput" accept="image/*">
+
+        <h3>切割張數</h3>
+
+        <select id="gridSize">
+            <option value="2">4格（2欄 × 2列）</option>
+            <option value="3">9格（3欄 × 3列）</option>
+            <option value="4">16格（4欄 × 4列）</option>
+        </select>
+
+        <h3>綠色背景去除程度</h3>
+
+        <input type="range" id="tolerance"
+               min="0" max="220" value="140">
+
+        <p>去背強度：<span id="toleranceValue">140</span></p>
+
+        <button id="zipButton" disabled>
+            📦 下載ZIP壓縮檔
+        </button>
+
+        <button id="allButton" disabled>
+            📥 下載所有圖片
+        </button>
+
+        <div id="status" role="status">請先上傳圖片。</div>
+
+        <hr>
+
+        <div class="note">
+            <strong>圖片輸出規格</strong><br>
+            貼圖：320 × 320 px<br>
+            主圖 main.png：240 × 240 px<br>
+            標籤 tab.png：96 × 74 px<br>
+            圖片格式：透明背景 PNG<br>
+            自動去除綠色背景及相近顏色。
+        </div>
+
+    </aside>
+
+    <main class="panel">
+
+        <h2>原始圖片預覽</h2>
+
+        <p id="placeholder">尚未上傳圖片</p>
+
+        <img id="original" alt="原始圖片">
+
+        <hr>
+
+        <h2>裁切後的貼圖</h2>
+
+        <div id="results"></div>
+
+    </main>
+
+</div>
+
+<footer>
+黃秋香 LINE 貼圖裁切器｜讓AI解決我的生活大小事
+</footer>
+
+<script>
+
+const fileInput = document.getElementById("fileInput");
+const gridSize = document.getElementById("gridSize");
+const original = document.getElementById("original");
+const results = document.getElementById("results");
+const tolerance = document.getElementById("tolerance");
+const toleranceValue = document.getElementById("toleranceValue");
+const zipButton = document.getElementById("zipButton");
+const allButton = document.getElementById("allButton");
+const status = document.getElementById("status");
+
+let sourceImage = null;
+let stickers = [];
+let imageURL = null;
+let busy = false;
+
+// 上傳圖片
+fileInput.addEventListener("change", function () {
+
+    const file = this.files[0];
+
+    if (!file) return;
+
+    if (imageURL) URL.revokeObjectURL(imageURL);
+
+    imageURL = URL.createObjectURL(file);
+
+    const img = new Image();
+
+    img.onload = function () {
+
+        sourceImage = img;
+        original.src = imageURL;
+        original.style.display = "block";
+
+        document.getElementById("placeholder")
+                .style.display = "none";
+
+        cutImages();
+    };
+
+    img.onerror = function () {
+        status.textContent = "圖片無法開啟，請重新選擇。";
+    };
+
+    img.src = imageURL;
+});
+
+// 改變切割張數
+gridSize.addEventListener("change", cutImages);
+
+// 調整去背強度
+tolerance.addEventListener("input", function () {
+    toleranceValue.textContent = this.value;
+});
+
+tolerance.addEventListener("change", cutImages);
+
+// 去除綠色及相近顏色
+function removeGreen(canvas) {
+
+    const ctx = canvas.getContext("2d");
+
+    const imageData = ctx.getImageData(
+        0, 0, canvas.width, canvas.height
+    );
+
+    const data = imageData.data;
+    const threshold = Number(tolerance.value);
+
+    for (let i = 0; i < data.length; i += 4) {
+
+        const r = data[i];
+        const g = data[i + 1];
+        const b = data[i + 2];
+
+        const distance = Math.sqrt(
+            r * r +
+            (g - 255) * (g - 255) +
+            b * b
+        );
+
+        const greenDifference = g - Math.max(r, b);
+
+        if (
+            distance <= threshold ||
+            (g > 65 && greenDifference > 100 - threshold * 0.4)
+        ) {
+            data[i + 3] = 0;
+        }
+        else if (
+            threshold > 0 &&
+            distance < threshold + 45 &&
+            greenDifference > 10
+        ) {
+            const alpha = (distance - threshold) / 45;
+
+            data[i + 3] = Math.round(
+                data[i + 3] * Math.max(0, Math.min(1, alpha))
+            );
+
+            data[i + 1] = Math.min(
+                g, Math.max(r, b) + 10
+            );
+        }
+    }
+
+    ctx.putImageData(imageData, 0, 0);
+}
+
+// 等比例縮放，避免圖片變形
+function resizeImage(source, width, height) {
+
+    const canvas = document.createElement("canvas");
+
+    canvas.width = width;
+    canvas.height = height;
+
+    const ctx = canvas.getContext("2d");
+
+    const scale = Math.min(
+        width / source.width,
+        height / source.height
+    );
+
+    const w = source.width * scale;
+    const h = source.height * scale;
+
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
+
+    ctx.drawImage(
+        source,
+        (width - w) / 2,
+        (height - h) / 2,
+        w,
+        h
+    );
+
+    return canvas;
+}
+
+// 平均裁切原始圖片
+function cutImages() {
+
+    if (!sourceImage || busy) return;
+
+    const n = Number(gridSize.value);
+
+    stickers = [];
+    results.innerHTML = "";
+
+    results.style.gridTemplateColumns =
+        `repeat(${n}, minmax(0, 1fr))`;
+
+    const width = sourceImage.naturalWidth;
+    const height = sourceImage.naturalHeight;
+
+    if (width < n || height < n) {
+        status.textContent = "圖片尺寸太小，無法裁切。";
+        zipButton.disabled = true;
+        allButton.disabled = true;
+        return;
+    }
+
+    for (let row = 0; row < n; row++) {
+
+        for (let col = 0; col < n; col++) {
+
+            const x1 = Math.round(col * width / n);
+            const x2 = Math.round((col + 1) * width / n);
+            const y1 = Math.round(row * height / n);
+            const y2 = Math.round((row + 1) * height / n);
+
+            const crop = document.createElement("canvas");
+
+            crop.width = x2 - x1;
+            crop.height = y2 - y1;
+
+            const ctx = crop.getContext("2d");
+
+            ctx.drawImage(
+                sourceImage,
+                x1, y1,
+                crop.width, crop.height,
+                0, 0,
+                crop.width, crop.height
+            );
+
+            removeGreen(crop);
+
+            const canvas = resizeImage(crop, 320, 320);
+
+            const number = row * n + col + 1;
+
+            const filename =
+                String(number).padStart(2, "0") + ".png";
+
+            stickers.push({
+                canvas: canvas,
+                filename: filename
+            });
+
+            const card = document.createElement("div");
+            card.className = "sticker";
+
+            const label = document.createElement("p");
+            label.textContent = "第 " + number + " 張";
+
+            const button = document.createElement("button");
+
+            button.textContent = "下載 PNG";
+
+            button.onclick = async function () {
+                const blob = await canvasToBlob(canvas);
+                downloadBlob(blob, filename);
+            };
+
+            card.appendChild(canvas);
+            card.appendChild(label);
+            card.appendChild(button);
+
+            results.appendChild(card);
+        }
+    }
+
+    zipButton.disabled = false;
+    allButton.disabled = false;
+
+    status.textContent =
+        "裁切完成！共 " + stickers.length +
+        " 張透明背景貼圖。";
+}
+
+// Canvas 轉 PNG
+function canvasToBlob(canvas) {
+
+    return new Promise((resolve, reject) => {
+
+        canvas.toBlob(blob => {
+
+            if (blob) resolve(blob);
+            else reject(new Error("圖片轉換失敗"));
+
+        }, "image/png");
+    });
+}
+
+// 下載檔案
+function downloadBlob(blob, filename) {
+
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+
+    a.href = url;
+    a.download = filename;
+
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+
+// 下載期間鎖定設定
+function setBusy(value) {
+
+    busy = value;
+
+    fileInput.disabled = value;
+    gridSize.disabled = value;
+    tolerance.disabled = value;
+    zipButton.disabled = value || !stickers.length;
+    allButton.disabled = value || !stickers.length;
+}
+
+// 下載 ZIP 壓縮檔
+zipButton.addEventListener("click", async function () {
+
+    if (!stickers.length || busy) return;
+
+    if (typeof JSZip === "undefined") {
+        alert("ZIP功能載入失敗，請確認網路連線後重新整理網頁。");
+        return;
+    }
+
+    setBusy(true);
+
+    status.textContent = "正在製作ZIP壓縮檔……";
+
+    try {
+
+        const zip = new JSZip();
+
+        for (const sticker of stickers) {
+
+            const blob = await canvasToBlob(sticker.canvas);
+
+            zip.file(sticker.filename, blob);
+        }
+
+        // 第一張貼圖製作 main.png
+        const main = resizeImage(
+            stickers[0].canvas, 240, 240
+        );
+
+        zip.file("main.png", await canvasToBlob(main));
+
+        // 第一張貼圖製作 tab.png
+        const tab = resizeImage(
+            stickers[0].canvas, 96, 74
+        );
+
+        zip.file("tab.png", await canvasToBlob(tab));
+
+        const content = await zip.generateAsync({
+            type: "blob",
+            compression: "DEFLATE"
+        });
+
+        downloadBlob(content, "黃秋香LINE貼圖.zip");
+
+        status.textContent = "ZIP壓縮檔已產生並送出下載。";
+
+    } catch (error) {
+
+        status.textContent = "ZIP製作失敗：" + error.message;
+
+    } finally {
+
+        setBusy(false);
+    }
+});
+
+// 逐張下載所有 PNG 圖片
+allButton.addEventListener("click", async function () {
+
+    if (!stickers.length || busy) return;
+
+    setBusy(true);
+
+    status.textContent = "正在逐張下載圖片……";
+
+    try {
+
+        for (const sticker of stickers) {
+
+            const blob = await canvasToBlob(sticker.canvas);
+
+            downloadBlob(blob, sticker.filename);
+
+            await new Promise(resolve =>
+                setTimeout(resolve, 400)
+            );
+        }
+
+        status.textContent =
+            "已送出所有PNG下載要求，請檢查下載資料夾。";
+
+    } catch (error) {
+
+        status.textContent = "下載失敗：" + error.message;
+
+    } finally {
+
+        setBusy(false);
+    }
+});
+
+</script>
+
+</body>
+</html>
