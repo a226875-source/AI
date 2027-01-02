@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>115年秋季班提示詞大字版</title>
+<style>
+body {
+  font-family: "Microsoft JhengHei", sans-serif;
+  background: #fffdf5;
+  color: #222;
+  margin: 0;
+}
+header {
+  position: sticky;
+  top: 0;
+  background: #e0efff;
+  padding: 16px;
+  text-align: center;
+  box-shadow: 0 2px 6px #0002;
+}
+h1 {
+  font-size: 28px;
+  margin: 0 0 12px;
+}
+button {
+  font-size: 20px;
+  padding: 10px 14px;
+  margin: 4px;
+  border: 1px solid #829bb5;
+  border-radius: 10px;
+  background: white;
+  color: #173b60;
+  cursor: pointer;
+}
+#content {
+  max-width: 1000px;
+  margin: auto;
+  padding: 24px;
+  font-size: 26px;
+  line-height: 1.9;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+#status {
+  font-size: 16px;
+  margin-top: 8px;
+}
+</style>
+</head>
+<body>
+
+<header>
+<h1>115年秋季班提示詞</h1>
+<button onclick="resize(-2)">縮小字體</button>
+<button onclick="resize(2)">放大字體</button>
+<button onclick="resetSize()">恢復大小</button>
+<button onclick="copyText(false)">複製全部</button>
+<button onclick="copyText(true)">複製選取文字</button>
+<div id="status" role="status">目前字體：26 px</div>
+</header>
+
+<main id="content">正在讀取提示詞……</main>
+
+<script>
+const content = document.getElementById("content");
+const status = document.getElementById("status");
+let size = 26;
+let loaded = false;
+let selectedText = "";
+
+try {
+  size = Number(localStorage.getItem("promptFontSize")) || 26;
+} catch (e) {}
+
+function updateSize() {
+  content.style.fontSize = size + "px";
+  status.textContent = "目前字體：" + size + " px";
+  try {
+    localStorage.setItem("promptFontSize", size);
+  } catch (e) {}
+}
+
+function resize(amount) {
+  size = Math.max(16, Math.min(64, size + amount));
+  updateSize();
+}
+
+function resetSize() {
+  size = 26;
+  updateSize();
+}
+
+document.addEventListener("selectionchange", () => {
+  const selection = window.getSelection();
+  if (selection && selection.toString() &&
+      content.contains(selection.anchorNode) &&
+      content.contains(selection.focusNode)) {
+    selectedText = selection.toString();
+  }
+});
+
+async function copyText(onlySelected) {
+  if (!loaded) {
+    status.textContent = "提示詞尚未讀取成功";
+    return;
+  }
+
+  const text = onlySelected
+    ? selectedText
+    : content.textContent;
+
+  if (!text.trim()) {
+    status.textContent = "請先選取要複製的文字";
+    return;
+  }
+
+  try {
+    await navigator.clipboard.writeText(text);
+    status.textContent = "複製成功！";
+  } catch (e) {
+    status.textContent = "請選取文字後，使用 Ctrl+C 或手機複製功能";
+  }
+}
+
+updateSize();
+
+fetch(encodeURIComponent("115年秋季班.txt"), {
+  cache: "no-store"
+})
+.then(response => {
+  if (!response.ok) throw new Error("讀取失敗");
+  return response.text();
+})
+.then(text => {
+  content.textContent = text;
+  loaded = true;
+})
+.catch(() => {
+  content.textContent =
+    "無法讀取提示詞，請確認文字檔名稱及網頁網址是否正確。";
+});
+</script>
+
+</body>
+</html>
